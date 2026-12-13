@@ -528,6 +528,7 @@ async function run() {
     assert.strictEqual(await page.locator('.link').count(), 3, 'cancel keeps the bookmarks');
 
     // Notes: a date stamp, and "- [ ]" lines become checkboxes.
+    assert.strictEqual(await page.locator('#notes-text').evaluate(el => getComputedStyle(el).fontSize), '15px', 'a laptop keeps the page’s own text size');
     await page.fill('#notes-text', 'Plan');
     await page.click('#stamp-notes');
     await page.click('#check-notes');
@@ -700,6 +701,12 @@ async function run() {
     await page.click('.link[href="https://www.youtube.com"]');
     await waitFor(async () => popups.length === 1, 'youtube opened as a link');
     assert.strictEqual((await page.evaluate(() => window.launched)).length, 3);
+    // No text field is under 16px, so tapping one doesn't zoom the page.
+    await page.click('#edit-links');
+    const small = await page.evaluate(() => [...document.querySelectorAll('input, select, textarea')]
+      .filter(el => !['checkbox', 'radio', 'file'].includes(el.type) && parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map(el => el.id || el.name || el.className));
+    assert.deepStrictEqual(small, [], 'every text field is at least 16px on a phone');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   }
