@@ -780,6 +780,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .task-add input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: none; }
 .task-add input:focus { outline: none; }
+.task-add select {
+  flex: none;
+  max-width: 9.5em;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.task-add select:hover { background: var(--surface-2); color: var(--text); }
+/* iPhones zoom the page into any field set smaller than 16px. */
+@media (pointer: coarse) { .task-add select { font-size: 1rem; } }
 .task-add:focus-within { border-color: var(--accent); }
 
 /* Inbox */

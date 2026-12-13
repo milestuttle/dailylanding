@@ -1,8 +1,10 @@
 /* DailyDash — front end.
  *
- * Weather comes straight from Open-Meteo. Calendar, devotional, and news come
+ * Weather and alerts come straight from the National Weather Service, with
+ * Open-Meteo as the fallback. Calendar, devotional, news, tasks, and Gmail come
  * from your Google Apps Script web app (apps-script/Code.gs), configured in
- * Settings. Settings, bookmarks, and notes are kept in localStorage.
+ * Settings. Settings, bookmarks, and notes are kept in localStorage and synced
+ * through the Apps Script.
  */
 (() => {
   'use strict';
@@ -94,9 +96,15 @@
     renderData();
     loadWeather();
     loadData();
-    setInterval(() => { if (!document.hidden) loadData(); }, REFRESH_MS);
+    setInterval(() => {
+      if (document.hidden) return;
+      loadData();
+      refreshWeather();
+    }, REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && (!data || Date.now() - data.fetchedAt > REFRESH_MS / 2)) loadData();
+      if (document.hidden) return;
+      if (!data || Date.now() - data.fetchedAt > REFRESH_MS / 2) loadData();
+      refreshWeather();
     });
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -695,8 +703,12 @@
     return { query, name: best.admin1 ? `${best.name}, ${best.admin1}` : best.name, lat: best.latitude, lon: best.longitude };
   }
 
-  async function loadWeather() {
+  let weatherAt = 0; // when the weather (and its alerts) last started loading
+
+  /** `quiet`: a background refresh, which keeps the weather already shown if it fails. */
+  async function loadWeather(quiet) {
     const chip = $('weather-chip');
+    weatherAt = Date.now();
     try {
       if (!settings.city) throw new Error('No location set');
       if (!settings.place || settings.place.query !== settings.city) {
@@ -725,11 +737,17 @@
       chip.disabled = false;
       loadAlerts();
     } catch (e) {
+      if (quiet && weather) return;
       $('weather-temp').textContent = '--°';
       $('weather-desc').textContent = e.message || 'Weather unavailable';
       $('weather-strip').innerHTML = '';
       chip.disabled = true;
     }
+  }
+
+  /** Keeps the weather, its next-hours strip, and the alerts current while the page stays open. */
+  function refreshWeather() {
+    if (Date.now() - weatherAt > REFRESH_MS / 2) loadWeather(true);
   }
 
   function renderWeatherDialog() {
@@ -1412,6 +1430,7 @@
       ? lists.map(l => `<button type="button" role="tab" class="tab" data-list="${esc(l.id)}" aria-selected="${l === active}">${esc(taskListLabel(l, lists))}${open(l) ? ` <span class="tab-count">${open(l)}</span>` : ''}${dueBadge(l)}</button>`).join('')
       : '';
     $('task-add').hidden = !active;
+    fillDueOptions();
     $('task-list').innerHTML = !active ? '<li class="muted">No task lists yet.</li>'
       : !active.items.length ? '<li class="muted task-empty">All done.</li>'
       : active.items.map(t => `
@@ -1422,6 +1441,20 @@
           </label>
           ${dueLabel(t.due)}
         </li>`).join('');
+  }
+
+  /** The new task's due date: none, today, tomorrow, or a day later this week. Kept current as days pass. */
+  function fillDueOptions() {
+    const select = $('task-add').due;
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      return [localDate(d), i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'long' })];
+    });
+    if (select.options.length && select.options[1].value === days[0][0]) return;
+    const keep = select.value;
+    select.innerHTML = [['', 'No date']].concat(days).map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+    select.value = days.some(([v]) => v === keep) ? keep : '';
   }
 
   function initTasks() {
@@ -1464,14 +1497,16 @@
     $('task-add').addEventListener('submit', async e => {
       e.preventDefault();
       const input = e.target.title;
+      const due = e.target.due;
       const title = input.value.trim();
       const list = activeTaskList();
       if (!title || !list) return;
       input.disabled = true;
       try {
-        const res = await post({ action: 'addTask', listId: list.id, title }, list.account);
+        const res = await post(Object.assign({ action: 'addTask', listId: list.id, title }, due.value ? { due: due.value } : {}), list.account);
         list.items.unshift(res.task);
         input.value = '';
+        due.value = '';
         saveData();
         renderTasks();
       } catch (err) {
