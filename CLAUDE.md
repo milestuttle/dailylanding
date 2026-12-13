@@ -14,10 +14,10 @@ README.md is the user-facing setup guide. This file is the working context for c
 
 ## How it fits together
 
-- **The page** (`index.html`, `app.js`, `styles.css`, `sw.js`) is a static site with no build step and no framework: plain JS in one IIFE. GitHub Pages serves it.
-- **The backend** (`apps-script/Code.gs`, `apps-script/appsscript.json`) is a Google Apps Script web app. It runs as the owner's personal Google account and returns everything in one JSON call: `doGet`, then `dashboard_`, whose sections are calendar, devotional, news, tasks, inbox, and sync. `doPost` handles `addEvent`, `saveSync`, `addTask`, and `setTaskDone`.
+- **The page** (`index.html`, `app.js`, `styles.css`, `sw.js`) is a static site with no build step and no framework: plain JS in one IIFE. Vercel serves it.
+- **The backend** (`apps-script/Code.gs`, `apps-script/appsscript.json`) is a Google Apps Script web app. It runs as the owner's personal Google account and returns everything in one JSON call: `doGet`, then `dashboard_`, whose sections are calendar, devotional, news, tasks, inbox, and sync. `doPost` handles `addEvent`, `saveSync`, `addTask` (with an optional `due` date), `setTaskDone`, and `message` (one Gmail conversation's text).
 - **The work-account copy** runs the same `Code.gs` in the owner's school-district Google account, with `apps-script-work/appsscript.json` (Tasks scope only). The page asks it for `parts=tasks`. Google Tasks can't be shared across accounts, which is why this copy exists.
-- **Weather** is fetched by the page straight from the NWS (`api.weather.gov`: points, then forecast, hourly, and latest station observation; plus alerts). Open-Meteo is the fallback if the NWS fails; its geocoder turns the city name into coordinates.
+- **Weather** is fetched by the page straight from the NWS (`api.weather.gov`: points, then forecast, hourly, and latest station observation; plus alerts). Open-Meteo is the fallback if the NWS fails; its geocoder turns the city name into coordinates. While the page stays open, the weather and alerts reload on the same 15-minute timer as the backend data and when the page comes back to the front (`refreshWeather()`); a failed background reload keeps what's shown.
 - **Storage:** settings, bookmarks, and notes live in the browser's localStorage (`dailydash:v2`). Name, city, bookmarks, and notes also sync through the backend's Script Properties (`SYNC_*`).
 
 ## Commands
@@ -35,7 +35,7 @@ python3 -m http.server 8000    # preview at http://localhost:8000
 
 ## Deploying
 
-- **The page:** merging to `main` triggers `.github/workflows/deploy.yml`, which runs the tests (reusing `test.yml`) and then publishes **only** the page files listed in its "Collect site files" step. **When adding a file the page loads, add it to that list and to `SHELL` in `sw.js`.**
+- **The page:** Vercel is linked to the repository. Every push to `main` deploys it, and every pull request gets a preview address. Vercel doesn't wait for `test.yml`, so merge only pull requests whose tests pass. `vercel.json`'s `buildCommand` copies **only** the page's own files into `_site`. **When adding a file the page loads, add it to that `buildCommand` and to `SHELL` in `sw.js`.**
 - **The personal backend:** `.github/workflows/apps-script.yml` pushes `apps-script/` with `clasp` 2.4.2 when those files change on `main`, if the secrets `CLASPRC_JSON`, `APPS_SCRIPT_ID`, and `APPS_SCRIPT_DEPLOYMENT_ID` exist. It updates the existing deployment, so the URL stays the same. Without the secrets, the owner pastes the code in and deploys a new version by hand.
 - **The work copy** is always updated by hand.
 - **New OAuth scopes:** if a change adds a scope to `appsscript.json`, the web app fails until the owner runs a function in the editor and approves the scope. **Don't merge scope changes on the owner's behalf.** Tell them the steps and let them merge when ready.

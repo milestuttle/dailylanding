@@ -197,7 +197,7 @@ async function run() {
           return r.fulfill({ json: { ok: true, message: { from: 'Liza Tuttle <liza@gmail.com>', to: 'me@gmail.com', subject: 'Dinner Friday?', date: '2026-09-28T15:45:00Z', count: 2, body: 'Bring chairs <b>and</b> a table.\nRSVP: https://x.org/rsvp.' } } });
         }
         if (body.action === 'addTask') {
-          return r.fulfill({ json: { ok: true, task: { id: 'new', title: body.title, notes: '', due: '', parent: '', position: '0' } } });
+          return r.fulfill({ json: { ok: true, task: { id: 'new', title: body.title, notes: '', due: body.due || '', parent: '', position: '0' } } });
         }
         if (body.action === 'saveSync') {
           Object.entries(body.fields).forEach(([f, v]) => {
@@ -346,7 +346,16 @@ async function run() {
     await page.fill('#task-add input', 'Email the board');
     await page.press('#task-add input', 'Enter');
     await waitFor(async () => (await page.locator('.task-title').first().textContent()) === 'Email the board', 'new task shown first');
-    assert.strictEqual(backend.posts.find(p => p.action === 'addTask').listId, 'L1');
+    assert.deepStrictEqual(backend.posts.find(p => p.action === 'addTask'), { key: 'secret', action: 'addTask', listId: 'L1', title: 'Email the board' }, 'no due date unless one is picked');
+    // A due date for a new task: today, tomorrow, or a day later this week.
+    assert.deepStrictEqual((await page.locator('#task-add select option').allTextContents()).slice(0, 4), ['No date', 'Today', 'Tomorrow', 'Wednesday']);
+    await page.selectOption('#task-add select', '2026-09-29');
+    await page.fill('#task-add input', 'Return library books');
+    await page.press('#task-add input', 'Enter');
+    await waitFor(async () => (await page.locator('.task-title').first().textContent()) === 'Return library books', 'dated task shown first');
+    assert.strictEqual(backend.posts.filter(p => p.action === 'addTask')[1].due, '2026-09-29');
+    assert.strictEqual(await page.locator('.task >> nth=0 >> .due').textContent(), 'Tomorrow');
+    assert.strictEqual(await page.inputValue('#task-add select'), '', 'the picker resets after adding');
     await page.click('#task-tabs [data-list="L2"]');
     assert.strictEqual(await page.locator('.task-title').first().textContent(), 'Missions budget');
 
@@ -634,6 +643,23 @@ async function run() {
     assert(await page.locator('#agenda-earlier').evaluate(el => el.open));
     assert.strictEqual(await page.locator('#agenda-earlier .event').count(), 3);
     await shot(page, 'evening', { fullPage: true });
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  }
+
+  // Left open, the page keeps the weather and its next-hours strip current.
+  {
+    const { page, ctx, errors, backend } = await open({ seed: settings() });
+    const firstHour = async () => (await page.locator('.wx-mini-time').first().textContent()).trim();
+    assert.strictEqual(await firstHour(), '11am');
+    const forecasts = () => backend.nwsCalls.filter(u => u.endsWith('/forecast/hourly')).length;
+    const alertsBefore = backend.alertUrl;
+    const before = forecasts();
+    backend.alertUrl = '';
+    await page.clock.runFor(46 * 60 * 1000); // to 11:01, past three of the 15-minute refreshes
+    await waitFor(async () => (await firstHour()) === '12pm', 'weather refreshed');
+    assert(forecasts() > before, 'the forecast was fetched again');
+    assert.strictEqual(backend.alertUrl, alertsBefore, 'and the alerts');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   }
