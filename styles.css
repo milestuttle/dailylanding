@@ -1139,6 +1139,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
   html, body { overscroll-behavior-y: contain; }
 }
 
+/* iPhones zoom the page into any text field set smaller than 16px when it's tapped.
+   On touch screens, every field is at least that size (add new fields here). */
+@media (pointer: coarse) {
+  .task-add input, .notes, .link-row input,
+  .field input, .field select, .field textarea { font-size: 1rem; }
+}
+
 .ptr {
   position: fixed;
   z-index: 30;
